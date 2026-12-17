@@ -9,8 +9,8 @@ A quick-reference view that relates runway condition, phase of flight, runway he
 _Avoid_: RCAM calculator, performance calculator, limitation calculator
 
 **Published Wind**:
-The wind direction and velocity available to the pilot from METAR, ATIS, AWOS, or manual entry at the time of the check.
-_Avoid_: Actual wind, official wind
+The wind direction and velocity available to the pilot from METAR, ATIS, AWOS, or manual entry at the time of the check. The velocity is the greater of the sustained wind and any reported gust; manual entry takes this single value.
+_Avoid_: Actual wind, official wind, sustained-only wind
 
 **Reference Wind**:
 The wind used to center or seed an RCAM reference, coming from live METAR data or direct pilot entry.

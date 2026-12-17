@@ -8,10 +8,7 @@ withDefaults(defineProps<{ theme?: 'light' | 'dark' }>(), {
 
 const manualInput = defineModel<ManualWindInput>({ required: true })
 
-function updateField(
-  field: 'direction' | 'speed' | 'gust' | 'declinationMagnitude',
-  value: string,
-) {
+function updateField(field: 'direction' | 'speed' | 'declinationMagnitude', value: string) {
   manualInput.value = { ...manualInput.value, [field]: value }
 }
 
@@ -81,7 +78,7 @@ function setDeclinationDir(dir: 'E' | 'W') {
       </div>
 
       <div class="field">
-        <label>Max winds (kt)</label>
+        <label>Wind (kt)</label>
         <input
           type="number"
           :value="manualInput.speed"
@@ -91,21 +88,7 @@ function setDeclinationDir(dir: 'E' | 'W') {
           :max="WIND_SPEED_INPUT_MAX_KT"
           class="wind-input narrow"
         />
-        <span class="field-hint">Use gust speed if gusts reported</span>
-      </div>
-
-      <div class="field">
-        <label>Sustained (kt, optional)</label>
-        <input
-          type="number"
-          :value="manualInput.gust"
-          @input="updateField('gust', ($event.target as HTMLInputElement).value)"
-          placeholder="—"
-          min="0"
-          :max="WIND_SPEED_INPUT_MAX_KT"
-          class="wind-input narrow"
-        />
-        <span class="field-hint">Leave blank if max = sustained</span>
+        <span class="field-hint">Enter gust value if gusts reported</span>
       </div>
 
       <!-- Declination — only relevant in TRUE mode -->
