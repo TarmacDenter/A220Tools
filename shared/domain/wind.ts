@@ -14,7 +14,7 @@ export interface ParsedWind {
   directionTrue: number | 'VRB' | 'CALM'
   speed: number
   gust: number | null
-  effectiveSpeed: number // gust if present, else speed
+  effectiveSpeed: number // max(speed, gust); the sole wind used for calculations
   isVariable: boolean
   isCalm: boolean
   source: 'metar' | 'manual'

@@ -18,8 +18,10 @@ const decl = computed(() => {
 
 const speedUsed = computed(() => {
   const w = result.parsedWind
-  if (w.gust !== null) return `${w.gust} kt (gust, vs sustained ${w.speed} kt)`
-  return `${w.speed} kt (sustained, no gusts reported)`
+  if (w.source === 'manual') return `${w.effectiveSpeed} kt (manual entry, max wind)`
+  if (w.gust !== null)
+    return `${w.effectiveSpeed} kt (max of gust ${w.gust} / sustained ${w.speed} kt)`
+  return `${w.effectiveSpeed} kt (sustained, no gusts reported)`
 })
 
 const isMagneticManual = computed(() => result.magneticCorrection.source === 'manual_magnetic')

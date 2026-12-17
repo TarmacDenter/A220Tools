@@ -53,7 +53,6 @@ const manualMode = ref(false)
 const manualInputs = ref<ManualWindInput>({
   direction: '',
   speed: '',
-  gust: '',
   source: 'metar_true',
   declinationMagnitude: '',
   declinationDir: 'W',

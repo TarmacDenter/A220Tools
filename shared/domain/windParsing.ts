@@ -4,8 +4,8 @@ export type ManualWindSource = 'atis_mag' | 'metar_true' | 'aerodata_true'
 
 export interface ManualWindInput {
   direction: string
+  /** The single manual wind speed: the gust value when gusts are reported. */
   speed: string
-  gust: string
   source: ManualWindSource
   declinationMagnitude: string
   declinationDir: 'E' | 'W'
@@ -23,7 +23,8 @@ function createParsedWind(
     directionTrue,
     speed,
     gust,
-    effectiveSpeed: gust ?? speed,
+    // The greater of sustained and gust is the sole wind used downstream.
+    effectiveSpeed: Math.max(speed, gust ?? 0),
     isVariable,
     isCalm,
     source,
@@ -33,7 +34,6 @@ function createParsedWind(
 export function parseManualWind(input: ManualWindInput): ParsedWind | null {
   const dirStr = input.direction.trim().toUpperCase()
   const speedStr = input.speed.trim()
-  const gustStr = input.gust.trim()
   const speed = parseFloat(speedStr)
 
   if (isNaN(speed) || speed < 0) return null
@@ -54,10 +54,7 @@ export function parseManualWind(input: ManualWindInput): ParsedWind | null {
     directionTrue = dir % 360
   }
 
-  const gust = gustStr ? parseFloat(gustStr) : null
-  const validGust = gust !== null && !isNaN(gust) ? gust : null
-
-  return createParsedWind(directionTrue, speed, validGust, isVariable, isCalm, 'manual')
+  return createParsedWind(directionTrue, speed, null, isVariable, isCalm, 'manual')
 }
 
 export function parseMetarWind(metar: MetarData): ParsedWind {

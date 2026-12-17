@@ -544,6 +544,45 @@ describe('WindCheckerApp', () => {
     expect(manualEntry.attributes('data-theme')).toBe('light')
   })
 
+  it('offers a single manual wind speed input', async () => {
+    wrapper = mount(WindCheckerApp)
+    await selectManualInputBtn(wrapper, true)
+    await nextTick()
+
+    const manualEntry = wrapper.find('.manual-entry')
+    expect(manualEntry.findAll('input[type="number"].wind-input.narrow')).toHaveLength(1)
+    expect(manualEntry.text()).toContain('Wind (kt)')
+    expect(manualEntry.text()).not.toContain('Sustained')
+  })
+
+  it('uses the METAR gust for takeoff reference wind components', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/api/airport-conditions/')) {
+        return {
+          metar: { ...buildMetarResponse(), wspd: 12, wgst: 30 },
+          airport: buildAirportResponse(),
+          runways: [],
+        }
+      }
+      throw Object.assign(new Error('Not Found'), { status: 404 })
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+
+    wrapper = mount(WindCheckerApp)
+    await wrapper.find('#phase-takeoff').trigger('click')
+    await wrapper.find('#icao-input').setValue('KJFK')
+    await wrapper.find('.fetch-btn').trigger('click')
+    await flushAsyncUpdates()
+
+    // 270°T with 13°W declination is 283°M; runway 013° makes it a pure crosswind.
+    await wrapper.find('#runway-heading-input').setValue('13')
+    await wrapper.find('#rcam-code-select').setValue('6')
+    await nextTick()
+
+    expect(wrapper.text()).toContain('XW 30/32')
+    expect(wrapper.text()).not.toContain('XW 12/32')
+  })
+
   it('shows the takeoff tower wind matrix from the shared manual wind source', async () => {
     wrapper = mount(WindCheckerApp)
 
