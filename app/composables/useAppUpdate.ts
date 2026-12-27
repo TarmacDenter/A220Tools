@@ -93,7 +93,7 @@ function applyUpdate(): void {
   takeoverTimer = setTimeout(forgetTap, TAKEOVER_TIMEOUT_MS)
 
   const waiting = currentRegistration?.waiting
-  if (pageIsOutdated || !waiting) {
+  if (!waiting) {
     window.location.reload()
     return
   }

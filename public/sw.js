@@ -36,12 +36,15 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') event.waitUntil(self.skipWaiting())
 })
 
+async function removeOldReleases() {
+  const names = await caches.keys()
+  // A newer version may have saved its files already. It cleans up when it takes over.
+  if (self.registration.installing || self.registration.waiting) return
+  await Promise.all(names.filter((n) => n !== APP_SHELL_CACHE && n !== API_CACHE).map((n) => caches.delete(n)))
+}
+
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== APP_SHELL_CACHE && k !== API_CACHE).map((k) => caches.delete(k)))
-    )
-  )
+  event.waitUntil(removeOldReleases())
   self.clients.claim()
 })
 

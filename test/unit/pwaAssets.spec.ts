@@ -21,8 +21,6 @@ function toUrl(request: RequestLike) {
 class FakeCache {
   readonly entries = new Map<string, Response>()
 
-  constructor(private readonly fetch: (request: RequestLike) => Promise<Response>) {}
-
   async match(request: RequestLike) {
     return this.entries.get(toUrl(request))?.clone()
   }
@@ -30,18 +28,16 @@ class FakeCache {
   async put(request: RequestLike, response: Response) {
     this.entries.set(toUrl(request), response)
   }
-
-  async addAll(requests: RequestLike[]) {
-    const responses = await Promise.all(requests.map((request) => this.fetch(request)))
-    if (responses.some((response) => !response.ok)) throw new TypeError('Request failed')
-    await Promise.all(requests.map((request, i) => this.put(request, responses[i]!)))
-  }
 }
 
 /** One browser: its caches outlive each worker, and it reaches whatever `site` serves now. */
 class FakeBrowser {
   site: Record<string, string> = {}
   online = true
+  readonly registration: { installing: object | null; waiting: object | null } = {
+    installing: null,
+    waiting: null,
+  }
   readonly fetched: { url: string; cache?: RequestCache }[] = []
   private readonly stores = new Map<string, FakeCache>()
 
@@ -58,7 +54,7 @@ class FakeBrowser {
 
   readonly caches = {
     open: async (name: string) => {
-      const cache = this.stores.get(name) ?? new FakeCache(this.fetch)
+      const cache = this.stores.get(name) ?? new FakeCache()
       this.stores.set(name, cache)
       return cache
     },
@@ -100,6 +96,7 @@ class FakeWorker {
   constructor(source: string, browser: FakeBrowser) {
     const self = {
       location: new URL(ORIGIN),
+      registration: browser.registration,
       addEventListener: (type: string, listener: (event: object) => void) =>
         this.listeners.set(type, listener),
       skipWaiting: async () => {
@@ -266,6 +263,26 @@ describe('service worker', () => {
     expect(await next.open('/')).toBe(release('b')['/'])
     expect(await browser.caches.keys()).toHaveLength(2)
   })
+
+  it.each(['installing', 'waiting'] as const)(
+    'keeps the files of a newer version that is %s during the takeover',
+    async (state) => {
+      const { browser } = await installedApp()
+      const next = await browser.deploy(release('b'))
+      await next.install()
+      const newer = await browser.deploy(release('c'))
+      await newer.install()
+      browser.registration[state] = newer
+
+      await next.activate()
+      browser.registration[state] = null
+      await newer.activate()
+      browser.online = false
+
+      expect(await newer.open('/')).toBe(release('c')['/'])
+      expect(await browser.caches.keys()).toHaveLength(1)
+    },
+  )
 
   it.each([
     '/api/airport-conditions/KATL',

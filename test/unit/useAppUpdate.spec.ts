@@ -193,6 +193,22 @@ describe('useAppUpdate: applying an update', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
+  it('moves to the waiting version even if another window activated one in between', async () => {
+    const { applyUpdate } = await watch()
+    container.changeController()
+    registration.startInstall()
+    registration.finishInstall()
+    const newest = registration.waiting!
+
+    applyUpdate()
+    expect(newest.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' })
+    expect(reload).not.toHaveBeenCalled()
+
+    registration.waiting = null
+    container.changeController()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
   it('shows the update when another window has activated a version this one never saw', async () => {
     const { updateReady } = await watch()
     container.changeController()
