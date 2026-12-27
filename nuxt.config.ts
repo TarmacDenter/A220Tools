@@ -11,6 +11,10 @@ export default defineNuxtConfig({
     // Runs after the public files are copied and before Nitro records their sizes and hashes.
     'nitro:build:public-assets': (nitro) => stampServiceWorker(nitro.options.output.publicDir),
   },
+  routeRules: {
+    // Nitro compares build dates, so a stored copy would hide a rollback to an older build.
+    '/sw.js': { headers: { 'cache-control': 'no-store' } },
+  },
   typescript: {
     tsConfig: {
       compilerOptions: {

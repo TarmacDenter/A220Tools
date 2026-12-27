@@ -14,7 +14,7 @@ This is not an official Airbus or airline application. Always verify all wind/pe
 - Supports manual entry modes for ATIS (MAG) and METAR/AeroData (TRUE).
 - Shows assumptions and source transparency so pilots can cross-check quickly.
 - Locates the nearest airport via browser geolocation and auto-populates the ICAO input.
-- Supports PWA install flow with an in-app install prompt and basic offline app-shell availability.
+- Installs as an app. It opens from its saved copy, works offline with manual entry, and shows a note when a new version is ready.
 - Enumerates available runways and their magnetic headings for takeoff/landing calculations.
 
 ## Why?
