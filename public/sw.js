@@ -12,20 +12,28 @@ function matchIn(cacheName, request) {
 }
 
 async function saveRelease() {
+  // The page is saved last, so a cache that has it is complete. A rollback to a version that is
+  // still saved then needs no download, and can't disturb the copy that is in use.
+  if ((await caches.has(APP_SHELL_CACHE)) && (await matchIn(APP_SHELL_CACHE, '/'))) return
+
   const paths = ['/', ...SAVED_FILES]
   const responses = await Promise.all(paths.map((path) => fetch(path, { cache: 'reload' })))
-  const failed = paths.filter((_, i) => !responses[i].ok)
+  // An error page can arrive as a success, in place of any file.
+  const isUsable = (path, res) =>
+    res.ok && !res.redirected && (path === '/' || !res.headers.get('content-type')?.includes('text/html'))
+  const failed = paths.filter((path, i) => !isUsable(path, responses[i]))
   if (failed.length > 0) throw new Error(`Could not save ${failed.join(', ')}`)
 
-  // During a deploy the server can still send the previous page with the new worker.
   const page = await responses[0].clone().text()
-  const unlisted = (page.match(/\/_nuxt\/[^"'\s<>()?#\\]+\.(?:js|css)\b/g) ?? []).filter(
-    (path) => !SAVED_FILES.includes(path),
-  )
+  const needed = page.match(/\/_nuxt\/[^"'\s<>()?#\\]+\.(?:js|css)\b/g) ?? []
+  if (!needed.some((path) => path.endsWith('.js'))) throw new Error('The page does not load the app')
+  // During a deploy the server can still send the previous page with the new worker.
+  const unlisted = needed.filter((path) => !SAVED_FILES.includes(path))
   if (unlisted.length > 0) throw new Error(`Page needs files outside this release: ${unlisted.join(', ')}`)
 
   const cache = await caches.open(APP_SHELL_CACHE)
-  await Promise.all(paths.map((path, i) => cache.put(path, responses[i])))
+  await Promise.all(SAVED_FILES.map((path, i) => cache.put(path, responses[i + 1])))
+  await cache.put('/', responses[0])
 }
 
 self.addEventListener('install', (event) => {

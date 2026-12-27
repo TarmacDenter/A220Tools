@@ -28,6 +28,28 @@ function forgetTap() {
 }
 
 /**
+ * Notices when a new version takes control of this page. Call once, as soon as the app starts:
+ * another window can apply an update while this one is still loading.
+ */
+export function watchTakeover(): void {
+  if (typeof window === 'undefined') return
+
+  const { serviceWorker } = navigator
+  let wasControlled = serviceWorker.controller !== null
+
+  serviceWorker.addEventListener('controllerchange', () => {
+    if (reloadOnTakeover) {
+      reloadOnTakeover = false
+      window.location.reload()
+    } else if (wasControlled) {
+      pageIsOutdated = true
+      updateReady.value = true
+    }
+    wasControlled = true
+  })
+}
+
+/**
  * Follows a service worker registration so the app can offer new versions. Call once per page.
  * Does nothing on the server, where module state would be shared between visitors.
  */
@@ -36,7 +58,6 @@ export function watchRegistration(registration: ServiceWorkerRegistration): void
 
   const { serviceWorker } = navigator
   currentRegistration = registration
-  let wasControlled = serviceWorker.controller !== null
 
   function follow(worker: ServiceWorker | null) {
     worker?.addEventListener('statechange', () => {
@@ -55,17 +76,6 @@ export function watchRegistration(registration: ServiceWorkerRegistration): void
   follow(registration.installing)
   if (registration.waiting && serviceWorker.controller) offer(registration.waiting)
   registration.addEventListener('updatefound', () => follow(registration.installing))
-
-  serviceWorker.addEventListener('controllerchange', () => {
-    if (reloadOnTakeover) {
-      reloadOnTakeover = false
-      window.location.reload()
-    } else if (wasControlled) {
-      pageIsOutdated = true
-      updateReady.value = true
-    }
-    wasControlled = true
-  })
 
   let lastCheckAt = -Infinity
   function checkForUpdate() {

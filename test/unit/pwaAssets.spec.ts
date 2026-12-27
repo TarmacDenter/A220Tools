@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { stampServiceWorker } from '../../build/serviceWorker'
 
 const ORIGIN = 'https://a220.test'
@@ -47,7 +47,10 @@ class FakeBrowser {
     if (!this.online) throw new TypeError('Failed to fetch')
     const { pathname } = new URL(url)
     const body = this.site[pathname]
-    const response = new Response(body ?? 'Not found', { status: body === undefined ? 404 : 200 })
+    const response = new Response(body ?? 'Not found', {
+      status: body === undefined ? 404 : 200,
+      headers: { 'content-type': body?.startsWith('<') ? 'text/html' : 'text/plain' },
+    })
     Object.defineProperty(response, 'type', { value: 'basic' })
     return response
   }
@@ -58,6 +61,7 @@ class FakeBrowser {
       this.stores.set(name, cache)
       return cache
     },
+    has: async (name: string) => this.stores.has(name),
     keys: async () => [...this.stores.keys()],
     delete: async (name: string) => this.stores.delete(name),
     match: async (request: RequestLike) => {
@@ -199,6 +203,54 @@ describe('service worker', () => {
     expect(browser.fetched).toEqual(
       paths.map((path) => ({ url: `${ORIGIN}${path}`, cache: 'reload' })),
     )
+  })
+
+  it.each([
+    ['the page', '/', 'The page does not load the app'],
+    ['a script', '/_nuxt/b.js', 'Could not save /_nuxt/b.js'],
+  ])('fails the install when %s is an error page sent as a success', async (_, path, message) => {
+    const { browser, worker } = await installedApp()
+    const next = await browser.deploy(release('b'))
+    const cachesBefore = await browser.caches.keys()
+    browser.site[path] = '<h1>Down for maintenance</h1>'
+
+    await expect(next.install()).rejects.toThrow(message)
+    expect(await browser.caches.keys()).toEqual(cachesBefore)
+    expect(await worker.open('/')).toBe(release('a')['/'])
+  })
+
+  it('reuses a complete saved copy when a rollback returns to it', async () => {
+    const { browser, worker } = await installedApp()
+    const withdrawn = await browser.deploy(release('b'))
+    await withdrawn.install()
+    const rollback = await browser.deploy(release('a'))
+    browser.site['/'] += 'changed'
+    browser.fetched.length = 0
+
+    await rollback.install()
+    expect(browser.fetched).toEqual([])
+    expect(await worker.open('/')).toBe(release('a')['/'])
+  })
+
+  it('downloads again when an earlier install stopped before it was complete', async () => {
+    const { browser } = await installedApp()
+    const next = await browser.deploy(release('b'))
+    const cutShort = vi.spyOn(FakeCache.prototype, 'put').mockImplementation(async function (
+      this: FakeCache,
+      request,
+      response,
+    ) {
+      if (toUrl(request).endsWith('/_nuxt/b.js')) throw new TypeError('Connection lost')
+      this.entries.set(toUrl(request), response)
+    })
+    await expect(next.install()).rejects.toThrow('Connection lost')
+    cutShort.mockRestore()
+
+    await next.install()
+    await next.activate()
+    browser.online = false
+    expect(await next.open('/')).toBe(release('b')['/'])
+    expect(await next.load('/_nuxt/b.js')).toBe('script b')
   })
 
   it.each(['/', '/_nuxt/b.js', '/manifest.webmanifest'])(

@@ -51,7 +51,9 @@ let registration: FakeRegistration
 let reload: ReturnType<typeof vi.fn>
 
 async function watch() {
-  const { useAppUpdate, watchRegistration } = await import('@/composables/useAppUpdate')
+  const { useAppUpdate, watchRegistration, watchTakeover } =
+    await import('@/composables/useAppUpdate')
+  watchTakeover()
   watchRegistration(registration as unknown as ServiceWorkerRegistration)
   return useAppUpdate()
 }
@@ -213,6 +215,17 @@ describe('useAppUpdate: applying an update', () => {
     const { updateReady } = await watch()
     container.changeController()
     expect(updateReady.value).toBe(true)
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('shows the update when another window applies it before this one has registered', async () => {
+    const { useAppUpdate, watchRegistration, watchTakeover } =
+      await import('@/composables/useAppUpdate')
+    watchTakeover()
+    container.changeController()
+    watchRegistration(registration as unknown as ServiceWorkerRegistration)
+
+    expect(useAppUpdate().updateReady.value).toBe(true)
     expect(reload).not.toHaveBeenCalled()
   })
 

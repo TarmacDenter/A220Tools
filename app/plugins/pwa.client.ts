@@ -1,4 +1,4 @@
-import { watchRegistration } from '@/composables/useAppUpdate'
+import { watchRegistration, watchTakeover } from '@/composables/useAppUpdate'
 
 export default defineNuxtPlugin(() => {
   if (import.meta.dev) {
@@ -18,6 +18,8 @@ export default defineNuxtPlugin(() => {
   if (!('serviceWorker' in navigator)) {
     return
   }
+
+  watchTakeover()
 
   const config = useRuntimeConfig()
 

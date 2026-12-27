@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const watchRegistration = vi.hoisted(() => vi.fn())
-vi.mock('@/composables/useAppUpdate', () => ({ watchRegistration }))
+const watchTakeover = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/useAppUpdate', () => ({ watchRegistration, watchTakeover }))
 
 const registration = {}
 const register = vi.fn()
@@ -15,6 +16,7 @@ async function runPlugin() {
 beforeEach(() => {
   vi.resetModules()
   watchRegistration.mockClear()
+  watchTakeover.mockClear()
   register.mockReset().mockResolvedValue(registration)
   vi.stubGlobal('defineNuxtPlugin', (setup: () => void) => setup)
   vi.stubGlobal('useRuntimeConfig', () => ({ public: { appBaseUrl: '/' } }))
@@ -41,6 +43,7 @@ describe('PWA plugin', () => {
     readyState = 'interactive'
     await runPlugin()
     expect(register).not.toHaveBeenCalled()
+    expect(watchTakeover).toHaveBeenCalledTimes(1)
 
     window.dispatchEvent(new Event('load'))
     await vi.waitFor(() => expect(watchRegistration).toHaveBeenCalledWith(registration))
