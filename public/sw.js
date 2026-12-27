@@ -1,13 +1,39 @@
-const CACHE_VERSION = 'a220tools-v3'
-const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`
-const API_CACHE = `${CACHE_VERSION}-api`
+// `build/serviceWorker.ts` fills in the two placeholders in the production build.
+const VERSION = '__SW_VERSION__'
+const SAVED_FILES = '__SW_FILES__'
+const APP_SHELL_CACHE = `a220tools-shell-${VERSION}`
+// Not versioned, so releases keep offline weather. Bump it when the API response format changes.
+const API_CACHE = 'a220tools-api-v1'
 const API_ROUTE_PREFIXES = ['/api/airport-conditions/', '/api/metar/', '/api/airport/', '/api/activity', '/api/nearest-airport']
 
-const APP_SHELL_ASSETS = ['/', '/manifest.webmanifest', '/favicon.ico', '/icons/android-chrome-192x192.png', '/icons/android-chrome-512x512.png']
+// `caches.match()` searches every cache, so it could mix files from two versions.
+function matchIn(cacheName, request) {
+  return caches.open(cacheName).then((cache) => cache.match(request))
+}
+
+async function saveRelease() {
+  const paths = ['/', ...SAVED_FILES]
+  const responses = await Promise.all(paths.map((path) => fetch(path, { cache: 'reload' })))
+  const failed = paths.filter((_, i) => !responses[i].ok)
+  if (failed.length > 0) throw new Error(`Could not save ${failed.join(', ')}`)
+
+  // During a deploy the server can still send the previous page with the new worker.
+  const page = await responses[0].clone().text()
+  const unlisted = (page.match(/\/_nuxt\/[^"'\s<>()?#\\]+\.(?:js|css)\b/g) ?? []).filter(
+    (path) => !SAVED_FILES.includes(path),
+  )
+  if (unlisted.length > 0) throw new Error(`Page needs files outside this release: ${unlisted.join(', ')}`)
+
+  const cache = await caches.open(APP_SHELL_CACHE)
+  await Promise.all(paths.map((path, i) => cache.put(path, responses[i])))
+}
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(APP_SHELL_CACHE).then((cache) => cache.addAll(APP_SHELL_ASSETS)))
-  self.skipWaiting()
+  event.waitUntil(saveRelease())
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') event.waitUntil(self.skipWaiting())
 })
 
 self.addEventListener('activate', (event) => {
@@ -31,18 +57,22 @@ self.addEventListener('fetch', (event) => {
           if (res.ok) { const copy = res.clone(); caches.open(API_CACHE).then((c) => c.put(event.request, copy)) }
           return res
         })
-        .catch(() => caches.match(event.request).then((c) => c ?? Promise.reject(new Error('offline'))))
+        .catch(() => matchIn(API_CACHE, event.request).then((c) => c ?? Promise.reject(new Error('offline'))))
     )
     return
   }
 
   if (event.request.mode === 'navigate') {
-    event.respondWith(fetch(event.request).catch(() => caches.match('/')))
+    if (url.pathname === '/') {
+      event.respondWith(matchIn(APP_SHELL_CACHE, '/').then((saved) => saved ?? fetch(event.request)))
+      return
+    }
+    event.respondWith(fetch(event.request).catch(() => matchIn(APP_SHELL_CACHE, '/')))
     return
   }
 
   event.respondWith(
-    caches.match(event.request).then((cached) => cached ?? fetch(event.request).then((res) => {
+    matchIn(APP_SHELL_CACHE, event.request).then((cached) => cached ?? fetch(event.request).then((res) => {
       if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(APP_SHELL_CACHE).then((c) => c.put(event.request, copy)) }
       return res
     }))
