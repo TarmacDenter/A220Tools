@@ -1,3 +1,5 @@
+import { watchRegistration, watchTakeover } from '@/composables/useAppUpdate'
+
 export default defineNuxtPlugin(() => {
   if (import.meta.dev) {
     if ('serviceWorker' in navigator) {
@@ -17,18 +19,28 @@ export default defineNuxtPlugin(() => {
     return
   }
 
+  watchTakeover()
+
   const config = useRuntimeConfig()
 
-  window.addEventListener('load', async () => {
+  async function registerServiceWorker() {
     try {
       const configuredBaseUrl = config.public.appBaseUrl || '/'
       const baseUrl = configuredBaseUrl.endsWith('/') ? configuredBaseUrl : `${configuredBaseUrl}/`
-      await navigator.serviceWorker.register(`${baseUrl}sw.js`, {
+      const registration = await navigator.serviceWorker.register(`${baseUrl}sw.js`, {
         scope: baseUrl,
       })
+      watchRegistration(registration)
       console.log('[PWA] Service worker registered')
     } catch (err) {
       console.error('[PWA] Service worker registration failed:', err)
     }
-  })
+  }
+
+  // The load event may have passed already, and it never fires again.
+  if (document.readyState === 'complete') {
+    registerServiceWorker()
+  } else {
+    window.addEventListener('load', registerServiceWorker, { once: true })
+  }
 })

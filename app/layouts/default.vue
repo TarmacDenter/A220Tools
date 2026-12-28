@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import InstallPrompt from '@/components/InstallPrompt.vue'
+import UpdateNotice from '@/components/UpdateNotice.vue'
 
 defineOptions({ name: 'DefaultLayout' })
 
@@ -36,6 +37,7 @@ onMounted(() => {
 
 <template>
   <div class="app-shell">
+    <UpdateNotice />
     <InstallPrompt />
     <slot :theme="theme" :theme-toggle-label="themeToggleLabel" :toggle-theme="toggleTheme" />
   </div>

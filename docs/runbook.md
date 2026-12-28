@@ -168,6 +168,22 @@ After touching wind logic, confirm:
 4. Pilot disclaimer remains visible on initial page load.
 5. A background refresh does not hide the readout, reset the runway heading, or scroll the page.
 
+## App updates
+
+The installed app opens `/` from its saved copy, then checks for a new version in the background.
+
+- The build gives `sw.js` a version made from the content of the public files. A rebuild with no changes to those files does not count as a new version.
+- The app checks on launch, when it becomes visible and when it comes back online. The last two run at most once a minute.
+- When all the new files are saved, a note stays at the top of the page until the pilot taps **Update**. Updating reloads the page and clears the entries.
+- If the pilot ignores the note, the new version loads the next time they open the app after closing every window.
+
+When you change the app:
+
+- **Keep the API working with older app versions.** Saved copies stay in use after a release, so an older page can call the new server.
+- **Bump `API_CACHE` in `public/sw.js`** when an API response format changes. Otherwise the app can read old saved responses while offline.
+- **Don't rely on a release to correct a limit at once.** Pilots keep the old calculations until they update.
+- **Test updates with `npm run build` and `npm run preview`.** The development server removes the service worker.
+
 ## Deployment notes
 
 - GitHub Pages deployment is defined in `.github/workflows/deploy.yml`.

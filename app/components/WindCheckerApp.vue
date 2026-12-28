@@ -545,7 +545,7 @@ watch(manualMode, async (enabled) => {
     </ErrorPanel>
 
     <!-- Results -->
-    <div ref="readoutRef" />
+    <div ref="readoutRef" class="readout-anchor" />
     <template v-if="windResult">
       <div
         v-if="isMetarActive"
@@ -790,6 +790,11 @@ watch(manualMode, async (enabled) => {
   background: var(--color-primary);
   border-color: var(--color-primary-hover);
   color: var(--color-primary-text);
+}
+
+/* Keeps the sticky update note from covering the readout after auto-scroll. */
+.readout-anchor {
+  scroll-margin-top: 6rem;
 }
 
 .manual-toggle {
