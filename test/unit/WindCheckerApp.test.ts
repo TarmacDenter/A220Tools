@@ -432,6 +432,41 @@ describe('WindCheckerApp', () => {
       expect(wrapper.find('[data-testid="refresh-failed"]').exists()).toBe(false)
     })
 
+    it('retries a failed refresh on reconnect without changing the selected runway', async () => {
+      const fetchMock = mockQueuedFetches([
+        async () => buildConditionsResponse(),
+        async () => {
+          throw new Error('Network down')
+        },
+        async () => buildConditionsResponse(),
+      ])
+      await loadTakeoffWithRunway(fetchMock)
+      await vi.advanceTimersByTimeAsync(300_000)
+      await flushAsyncUpdates()
+      expect(wrapper.text()).toContain('Updated 5 min ago')
+      window.dispatchEvent(new Event('online'))
+      await flushAsyncUpdates()
+      expect(fetchMock).toHaveBeenCalledTimes(3)
+      expect(wrapper.find('[data-testid="refresh-failed"]').exists()).toBe(false)
+      expect(wrapper.find('#runway-selector').element).toHaveProperty('value', '04L')
+    })
+
+    it('hides the previous airport timestamp when a new airport fails', async () => {
+      const fetchMock = mockQueuedFetches([
+        async () => buildConditionsResponse(),
+        async () => {
+          throw new Error('Network down')
+        },
+      ])
+      await loadTakeoffWithRunway(fetchMock)
+      await wrapper.find('#icao-input').setValue('KDCA')
+      await wrapper.find('#icao-input').trigger('keydown', { key: 'Enter' })
+      await flushAsyncUpdates()
+      expect(wrapper.text()).toContain('Could not retrieve airport conditions')
+      expect(wrapper.text()).not.toContain('Updated just now')
+      expect(wrapper.text()).not.toContain('KJFK 151000Z')
+    })
+
     it('does not scroll the page on a background refresh', async () => {
       const scrollSpy = vi.fn()
       Element.prototype.scrollIntoView = scrollSpy

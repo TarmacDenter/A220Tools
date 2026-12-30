@@ -24,6 +24,12 @@ describe('getAirportConditions', () => {
     mockCreateError.mockClear()
   })
 
+  it('keeps the airport and runway cache separate for seven days', () => {
+    const airport = cacheOptions.find((entry) => entry.name === 'aviation-weather-airport')
+    expect(airport?.maxAge).toBe(7 * 24 * 60 * 60)
+    expect(airport?.getKey).toEqual(expect.any(Function))
+  })
+
   it('waits for a fresh METAR after the one-minute cache expires', () => {
     expect(cacheOptions).toContainEqual(
       expect.objectContaining({
