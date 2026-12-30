@@ -232,7 +232,7 @@ watch(windResult, (result) => {
 })
 
 const metarFreshnessText = computed(() => {
-  if (!isOnline.value || lastFetchedAt.value === null) return null
+  if (!isOnline.value || !isMetarActive.value || lastFetchedAt.value === null) return null
   const elapsedMin = elapsedMinutesSince(freshnessNowMs.value, lastFetchedAt.value)
   const relative = elapsedMin === 0 ? 'Updated just now' : `Updated ${elapsedMin} min ago`
   const absolute = new Date(lastFetchedAt.value).toLocaleTimeString([], {
@@ -306,6 +306,11 @@ function handleOffline() {
 
 function handleOnline() {
   isOnline.value = true
+  // An offline event forces manual entry. Never override that choice on reconnect.
+  if (manualMode.value || isRefreshing.value || activeIcao.value.length < 3) return
+  if (refreshFailed.value || conditionsStatus.value === 'error') {
+    void onFetch(activeIcao.value)
+  }
 }
 
 onMounted(() => {

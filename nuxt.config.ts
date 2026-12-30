@@ -12,6 +12,10 @@ export default defineNuxtConfig({
     'nitro:build:public-assets': (nitro) => stampServiceWorker(nitro.options.output.publicDir),
   },
   routeRules: {
+    // Never extend the server's one-minute METAR lifetime in a browser or proxy.
+    '/api/airport-conditions/**': { headers: { 'cache-control': 'no-store' } },
+    '/api/metar/**': { headers: { 'cache-control': 'no-store' } },
+    '/api/nearest-airport': { headers: { 'cache-control': 'no-store' } },
     // Nitro compares build dates, so a stored copy would hide a rollback to an older build.
     '/sw.js': { headers: { 'cache-control': 'no-store' } },
   },

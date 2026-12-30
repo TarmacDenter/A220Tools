@@ -135,8 +135,6 @@ class FakeWorker {
       respondWith: (promise: Promise<Response>) => (response = promise),
     })
     const body = await (await response)?.text()
-    // Let background cache writes finish before the next request.
-    await new Promise((resolve) => setTimeout(resolve))
     return body
   }
 
@@ -298,22 +296,21 @@ describe('service worker', () => {
     expect(next.skippedWaiting).toBe(true)
   })
 
-  it('keeps offline weather but removes old releases when a new version takes over', async () => {
-    const { browser, worker } = await installedApp()
-    await browser.caches.open('a220tools-v3-shell')
-    await browser.caches.open('a220tools-v3-api')
-    browser.site['/api/metar/KATL'] = 'weather'
-    await worker.load('/api/metar/KATL')
-
+  it('removes legacy weather and old app releases without touching unrelated caches', async () => {
+    const { browser } = await installedApp()
+    for (const name of ['a220tools-v3-shell', 'a220tools-v3-api', 'a220tools-api-v1', 'other']) {
+      await browser.caches.open(name)
+    }
     const next = await browser.deploy(release('b'))
     await next.install()
     await next.activate()
     browser.online = false
-
     expect(next.claimedClients).toBe(true)
-    expect(await next.load('/api/metar/KATL')).toBe('weather')
     expect(await next.open('/')).toBe(release('b')['/'])
-    expect(await browser.caches.keys()).toHaveLength(2)
+    expect(await browser.caches.keys()).toEqual([
+      'other',
+      expect.stringMatching(/^a220tools-shell-/),
+    ])
   })
 
   it.each(['installing', 'waiting'] as const)(
@@ -342,16 +339,35 @@ describe('service worker', () => {
     '/api/airport/KATL',
     '/api/activity',
     '/api/nearest-airport?lat=1&lon=2',
-  ])('asks the server for %s first and uses the saved answer offline', async (path) => {
+    '/api/future-route',
+  ])('leaves %s to the browser even when a legacy response exists', async (path) => {
     const { browser, worker } = await installedApp()
-    const { pathname } = new URL(path, ORIGIN)
-    browser.site[pathname] = 'first'
-    await worker.load(path)
-    browser.site[pathname] = 'second'
-    expect(await worker.load(path)).toBe('second')
-
+    const cache = await browser.caches.open('a220tools-api-v1')
+    await cache.put(path, new Response('old weather'))
+    // Undefined means the worker did not call respondWith.
+    expect(await worker.load(path)).toBeUndefined()
     browser.online = false
-    expect(await worker.load(path)).toBe('second')
+    expect(await worker.load(path)).toBeUndefined()
+    expect(await worker.open(path)).toBeUndefined()
+    expect(browser.fetched).toEqual([])
+  })
+
+  it('keeps the worker alive until a lazy asset write settles', async () => {
+    const { browser, worker } = await installedApp()
+    browser.site['/font.woff2'] = 'font'
+    const pending = Promise.withResolvers<void>()
+    const put = vi.spyOn(FakeCache.prototype, 'put').mockReturnValueOnce(pending.promise)
+    try {
+      const loaded = vi.fn()
+      const request = worker.load('/font.woff2').then(loaded)
+      await vi.waitFor(() => expect(put).toHaveBeenCalled())
+      expect(loaded).not.toHaveBeenCalled()
+      pending.reject(new Error('Quota exceeded'))
+      await request
+      expect(loaded).toHaveBeenCalledWith('font')
+    } finally {
+      put.mockRestore()
+    }
   })
 
   it('asks the server for other pages first and shows the saved page offline', async () => {

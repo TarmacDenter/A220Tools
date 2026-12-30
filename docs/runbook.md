@@ -180,7 +180,7 @@ The installed app opens `/` from its saved copy, then checks for a new version i
 When you change the app:
 
 - **Keep the API working with older app versions.** Saved copies stay in use after a release, so an older page can call the new server.
-- **Bump `API_CACHE` in `public/sw.js`** when an API response format changes. Otherwise the app can read old saved responses while offline.
+- **Keep API requests out of the service worker.** Nitro caches METARs for 60 seconds without stale reuse and airport records (including runways) for seven days. A failed refresh keeps the displayed observation and its original fetch time with a warning. Offline mode requires manual wind entry.
 - **Don't rely on a release to correct a limit at once.** Pilots keep the old calculations until they update.
 - **Test updates with `npm run build` and `npm run preview`.** The development server removes the service worker.
 
