@@ -38,6 +38,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') event.waitUntil(self.skipWaiting())
+  if (event.data?.type === 'GET_VERSION') event.ports[0]?.postMessage(VERSION)
 })
 
 async function removeOldReleases() {

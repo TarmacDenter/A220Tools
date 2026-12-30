@@ -126,7 +126,7 @@ class FakeWorker {
 
   install = () => this.dispatch('install')
   activate = () => this.dispatch('activate')
-  message = (data: unknown) => this.dispatch('message', { data })
+  message = (data: unknown, ports: object[] = []) => this.dispatch('message', { data, ports })
 
   async request(path: string, mode: RequestMode) {
     let response: Promise<Response> | undefined
@@ -294,6 +294,14 @@ describe('service worker', () => {
 
     await next.message({ type: 'SKIP_WAITING' })
     expect(next.skippedWaiting).toBe(true)
+  })
+
+  it('tells a page which version it is', async () => {
+    const browser = new FakeBrowser()
+    const worker = await browser.deploy(release('a'))
+    const postMessage = vi.fn()
+    await worker.message({ type: 'GET_VERSION' }, [{ postMessage }])
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^[0-9a-f]{16}$/))
   })
 
   it('removes legacy weather and old app releases without touching unrelated caches', async () => {

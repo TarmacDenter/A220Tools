@@ -6,15 +6,14 @@ import UpdateNotice from '@/components/UpdateNotice.vue'
 import BuildStatus from '@/components/BuildStatus.vue'
 import DefaultLayout from '@/layouts/default.vue'
 
-const update = vi.hoisted(() => ({ current: {} as Record<string, unknown>, recordBuild: vi.fn() }))
+const update = vi.hoisted(() => ({ current: {} as Record<string, unknown> }))
 vi.mock('@/composables/useAppUpdate', () => ({
   useAppUpdate: () => update.current,
-  appBuild: 'abc12345',
-  recordBuild: update.recordBuild,
 }))
 
 const updateReady = ref(false)
 const isUpdating = ref(false)
+const justUpdated = ref(false)
 const applyUpdate = vi.fn()
 let wrapper: VueWrapper | undefined
 
@@ -22,8 +21,8 @@ beforeEach(() => {
   updateReady.value = false
   isUpdating.value = false
   applyUpdate.mockClear()
-  update.recordBuild.mockReturnValue(false)
-  update.current = { updateReady, isUpdating, applyUpdate }
+  justUpdated.value = false
+  update.current = { updateReady, isUpdating, justUpdated, applyUpdate }
 })
 
 afterEach(() => wrapper?.unmount())
@@ -77,18 +76,14 @@ describe('UpdateNotice', () => {
   })
 })
 
-it('shows a temporary confirmation for a changed build', async () => {
-  vi.useFakeTimers()
-  try {
-    update.recordBuild.mockReturnValue(true)
-    wrapper = mount(UpdateNotice)
-    await nextTick()
-    expect(wrapper.text()).toContain('App updated successfully. Build abc12345')
-    await vi.advanceTimersByTimeAsync(8000)
-    expect(wrapper.text()).toBe('')
-  } finally {
-    vi.useRealTimers()
-  }
+it('confirms an applied update until the confirmation ends', async () => {
+  justUpdated.value = true
+  wrapper = mount(UpdateNotice)
+  await nextTick()
+  expect(wrapper.text()).toContain('App updated successfully. Build abc12345')
+  justUpdated.value = false
+  await nextTick()
+  expect(wrapper.text()).toBe('')
 })
 
 it('shows the loaded build and starts a check without applying the update', async () => {

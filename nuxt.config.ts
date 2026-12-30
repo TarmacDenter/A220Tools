@@ -2,14 +2,6 @@ import { stampServiceWorker } from './build/serviceWorker'
 
 export default defineNuxtConfig({
   ssr: true,
-  vite: {
-    define: {
-      'import.meta.env.VITE_APP_BUILD': JSON.stringify(
-        (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GITHUB_SHA)?.slice(0, 8) ||
-          (process.env.NODE_ENV === 'development' ? 'dev' : new Date().toISOString()),
-      ),
-    },
-  },
   compatibilityDate: '2025-01-01',
   future: { compatibilityVersion: 4 },
   devtools: { enabled: true },
@@ -71,6 +63,11 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       appBaseUrl: process.env.NUXT_PUBLIC_APP_BASE_URL || '/',
+      // Reaches the app in the page's HTML. In a public file it would make every commit a new
+      // service worker version, and ask pilots to update when nothing in the app has changed.
+      appBuild:
+        (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GITHUB_SHA)?.slice(0, 8) ||
+        (process.env.NODE_ENV === 'development' ? 'dev' : new Date().toISOString()),
     },
   },
   nitro: {

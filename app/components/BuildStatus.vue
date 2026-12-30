@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { appBuild, useAppUpdate } from '@/composables/useAppUpdate'
+import { useAppUpdate } from '@/composables/useAppUpdate'
 
+const { appBuild } = useRuntimeConfig().public
 const { checking, checkMessage, checkNow, updateReady } = useAppUpdate()
 </script>
 
