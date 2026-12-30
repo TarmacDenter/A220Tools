@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BuildStatus from './BuildStatus.vue'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { parseMetarWind, parseManualWind, type ManualWindInput } from '#shared/domain/windParsing'
 import { useAirportConditions } from '@/composables/useAirportConditions'
@@ -650,6 +651,7 @@ watch(manualMode, async (enabled) => {
         </svg>
         Contribute on GitHub
       </a>
+      <BuildStatus />
     </footer>
   </main>
 </template>

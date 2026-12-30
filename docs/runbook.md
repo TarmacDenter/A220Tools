@@ -174,6 +174,8 @@ The installed app opens `/` from its saved copy, then checks for a new version i
 
 - The build gives `sw.js` a version made from the content of the public files. A rebuild with no changes to those files does not count as a new version.
 - The app checks on launch, when it becomes visible and when it comes back online. The last two run at most once a minute.
+- The footer shows the running build (eight characters of the Railway or GitHub commit, otherwise the build timestamp). **Check for updates** bypasses the automatic throttle. It never reloads the page.
+- The first launch records the build in local storage. A later change, including a rollback, shows **App updated successfully** for eight seconds. Blocked storage suppresses the confirmation.
 - When all the new files are saved, a note stays at the top of the page until the pilot taps **Update**. Updating reloads the page and clears the entries.
 - If the pilot ignores the note, the new version loads the next time they open the app after closing every window.
 

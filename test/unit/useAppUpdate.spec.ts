@@ -342,3 +342,55 @@ describe('useAppUpdate: checking for updates', () => {
     expect(handled).toHaveBeenCalled()
   })
 })
+
+describe('manual update checks', () => {
+  it('bypasses the automatic throttle and prevents duplicate checks', async () => {
+    const { checkNow, checking, checkMessage } = await watch()
+    window.dispatchEvent(new Event('online'))
+    const pending = checkNow()
+    expect(checking.value).toBe(true)
+    await checkNow()
+    await pending
+    expect(registration.update).toHaveBeenCalledTimes(2)
+    expect(checkMessage.value).toBe('No update found.')
+    expect(checking.value).toBe(false)
+  })
+
+  it('distinguishes installation from an up-to-date result', async () => {
+    const { checkNow, checkMessage, updateReady } = await watch()
+    registration.update.mockImplementationOnce(async () => registration.startInstall())
+    await checkNow()
+    expect(checkMessage.value).toContain('Installing')
+    registration.finishInstall()
+    expect(checkMessage.value).toBe('')
+    expect(updateReady.value).toBe(true)
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('reports failed checks, offline devices and failed installations', async () => {
+    const { checkNow, checkMessage } = await watch()
+    registration.update.mockRejectedValueOnce(new Error('connection lost'))
+    await checkNow()
+    expect(checkMessage.value).toContain('failed')
+    registration.startInstall().moveTo('redundant')
+    expect(checkMessage.value).toContain('Installation failed')
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await checkNow()
+    expect(checkMessage.value).toContain('Offline')
+    expect(registration.update).toHaveBeenCalledTimes(1)
+  })
+})
+
+it('confirms a build change only once, including rollback, and tolerates blocked storage', async () => {
+  const { recordBuild } = await import('@/composables/useAppUpdate')
+  localStorage.clear()
+  expect(recordBuild('a')).toBe(false)
+  expect(recordBuild('a')).toBe(false)
+  expect(recordBuild('b')).toBe(true)
+  expect(recordBuild('b')).toBe(false)
+  expect(recordBuild('a')).toBe(true)
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('blocked')
+  })
+  expect(recordBuild('b')).toBe(false)
+})

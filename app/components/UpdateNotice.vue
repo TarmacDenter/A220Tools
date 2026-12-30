@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useAppUpdate } from '@/composables/useAppUpdate'
+import { onMounted, onUnmounted, ref } from 'vue'
+import { appBuild, recordBuild, useAppUpdate } from '@/composables/useAppUpdate'
 
 const { updateReady, isUpdating, applyUpdate } = useAppUpdate()
 
 // An update can be found before hydration ends, but the server HTML never has the note.
 const hasMounted = ref(false)
+const justUpdated = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+onUnmounted(() => clearTimeout(timer))
 onMounted(() => {
+  justUpdated.value = recordBuild(appBuild)
+  if (justUpdated.value)
+    timer = setTimeout(() => {
+      justUpdated.value = false
+    }, 8000)
   hasMounted.value = true
 })
 </script>
@@ -20,6 +28,9 @@ onMounted(() => {
     <button type="button" class="update-btn" :disabled="isUpdating" @click="applyUpdate">
       Update
     </button>
+  </div>
+  <div v-else-if="justUpdated" role="status" class="update-notice update-success">
+    App updated successfully. Build {{ appBuild }}
   </div>
 </template>
 
@@ -37,6 +48,13 @@ onMounted(() => {
   top: 0;
   /* Above the sticky table headers, which use 1. */
   z-index: 2;
+}
+
+.update-success {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border);
+  justify-content: center;
 }
 
 .update-copy {

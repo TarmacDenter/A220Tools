@@ -6,6 +6,47 @@ const TAKEOVER_TIMEOUT_MS = 10_000
 // Module-level, so the note keeps its state when the layout remounts between pages.
 const updateReady = ref(false)
 const isUpdating = ref(false)
+const checking = ref(false)
+const checkMessage = ref('')
+export const appBuild = import.meta.env.VITE_APP_BUILD || 'dev'
+
+/** Compare the loaded page with the last page opened, never with a waiting worker. */
+export function recordBuild(build: string): boolean {
+  try {
+    const key = 'a220-last-build'
+    const previous = localStorage.getItem(key)
+    localStorage.setItem(key, build)
+    return previous !== null && previous !== build
+  } catch {
+    return false
+  }
+}
+
+async function checkNow() {
+  if (checking.value || updateReady.value) return
+  const registration = currentRegistration
+  if (!navigator.onLine) {
+    checkMessage.value = 'Offline. Reconnect to check for updates.'
+    return
+  }
+  if (!registration) {
+    checkMessage.value = 'Update checks are unavailable. Try again later.'
+    return
+  }
+  checking.value = true
+  checkMessage.value = ''
+  try {
+    await registration.update()
+    if (registration.waiting && navigator.serviceWorker.controller) offer(registration.waiting)
+    if (!updateReady.value) {
+      checkMessage.value = registration.installing ? 'Installing update…' : 'No update found.'
+    }
+  } catch {
+    checkMessage.value = 'Update check failed. Try again.'
+  } finally {
+    checking.value = false
+  }
+}
 
 let currentRegistration: ServiceWorkerRegistration | null = null
 /** The installed worker that the note is offering. */
@@ -17,6 +58,7 @@ let reloadOnTakeover = false
 let takeoverTimer: ReturnType<typeof setTimeout> | undefined
 
 function offer(worker: ServiceWorker | null) {
+  checkMessage.value = ''
   offeredWorker = worker
   updateReady.value = worker !== null || pageIsOutdated
 }
@@ -42,6 +84,7 @@ export function watchTakeover(): void {
       reloadOnTakeover = false
       window.location.reload()
     } else if (wasControlled) {
+      checkMessage.value = ''
       pageIsOutdated = true
       updateReady.value = true
     }
@@ -68,6 +111,10 @@ export function watchRegistration(registration: ServiceWorkerRegistration): void
       } else if (worker.state === 'redundant' && worker === offeredWorker) {
         forgetTap()
         offer(null)
+      } else if (worker.state === 'redundant' && !updateReady.value) {
+        checkMessage.value = 'Installation failed. Check again.'
+      } else if (worker.state === 'activated') {
+        checkMessage.value = ''
       }
     })
   }
@@ -75,7 +122,10 @@ export function watchRegistration(registration: ServiceWorkerRegistration): void
   follow(registration.waiting)
   follow(registration.installing)
   if (registration.waiting && serviceWorker.controller) offer(registration.waiting)
-  registration.addEventListener('updatefound', () => follow(registration.installing))
+  registration.addEventListener('updatefound', () => {
+    checkMessage.value = ''
+    follow(registration.installing)
+  })
 
   let lastCheckAt = -Infinity
   function checkForUpdate() {
@@ -113,5 +163,12 @@ function applyUpdate(): void {
 }
 
 export function useAppUpdate() {
-  return { updateReady: readonly(updateReady), isUpdating: readonly(isUpdating), applyUpdate }
+  return {
+    updateReady: readonly(updateReady),
+    isUpdating: readonly(isUpdating),
+    applyUpdate,
+    checkNow,
+    checking: readonly(checking),
+    checkMessage: readonly(checkMessage),
+  }
 }

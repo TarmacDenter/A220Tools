@@ -3,10 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSSRApp, nextTick, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import UpdateNotice from '@/components/UpdateNotice.vue'
+import BuildStatus from '@/components/BuildStatus.vue'
 import DefaultLayout from '@/layouts/default.vue'
 
-const update = vi.hoisted(() => ({ current: {} as Record<string, unknown> }))
-vi.mock('@/composables/useAppUpdate', () => ({ useAppUpdate: () => update.current }))
+const update = vi.hoisted(() => ({ current: {} as Record<string, unknown>, recordBuild: vi.fn() }))
+vi.mock('@/composables/useAppUpdate', () => ({
+  useAppUpdate: () => update.current,
+  appBuild: 'abc12345',
+  recordBuild: update.recordBuild,
+}))
 
 const updateReady = ref(false)
 const isUpdating = ref(false)
@@ -17,6 +22,7 @@ beforeEach(() => {
   updateReady.value = false
   isUpdating.value = false
   applyUpdate.mockClear()
+  update.recordBuild.mockReturnValue(false)
   update.current = { updateReady, isUpdating, applyUpdate }
 })
 
@@ -69,4 +75,32 @@ describe('UpdateNotice', () => {
     await nextTick()
     expect(wrapper.get('.app-shell').element.firstElementChild?.getAttribute('role')).toBe('status')
   })
+})
+
+it('shows a temporary confirmation for a changed build', async () => {
+  vi.useFakeTimers()
+  try {
+    update.recordBuild.mockReturnValue(true)
+    wrapper = mount(UpdateNotice)
+    await nextTick()
+    expect(wrapper.text()).toContain('App updated successfully. Build abc12345')
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(wrapper.text()).toBe('')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('shows the loaded build and starts a check without applying the update', async () => {
+  const checkNow = vi.fn()
+  const checking = ref(false)
+  update.current = { ...update.current, checking, checkNow }
+  wrapper = mount(BuildStatus)
+  expect(wrapper.text()).toContain('Build abc12345')
+  await wrapper.get('button').trigger('click')
+  expect(checkNow).toHaveBeenCalledTimes(1)
+  expect(applyUpdate).not.toHaveBeenCalled()
+  checking.value = true
+  await nextTick()
+  expect(wrapper.get('button').attributes('disabled')).toBeDefined()
 })
