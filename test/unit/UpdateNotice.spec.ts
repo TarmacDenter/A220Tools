@@ -3,13 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSSRApp, nextTick, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import UpdateNotice from '@/components/UpdateNotice.vue'
+import BuildStatus from '@/components/BuildStatus.vue'
 import DefaultLayout from '@/layouts/default.vue'
 
 const update = vi.hoisted(() => ({ current: {} as Record<string, unknown> }))
-vi.mock('@/composables/useAppUpdate', () => ({ useAppUpdate: () => update.current }))
+vi.mock('@/composables/useAppUpdate', () => ({
+  useAppUpdate: () => update.current,
+}))
 
 const updateReady = ref(false)
 const isUpdating = ref(false)
+const justUpdated = ref(false)
 const applyUpdate = vi.fn()
 let wrapper: VueWrapper | undefined
 
@@ -17,7 +21,8 @@ beforeEach(() => {
   updateReady.value = false
   isUpdating.value = false
   applyUpdate.mockClear()
-  update.current = { updateReady, isUpdating, applyUpdate }
+  justUpdated.value = false
+  update.current = { updateReady, isUpdating, justUpdated, applyUpdate }
 })
 
 afterEach(() => wrapper?.unmount())
@@ -69,4 +74,28 @@ describe('UpdateNotice', () => {
     await nextTick()
     expect(wrapper.get('.app-shell').element.firstElementChild?.getAttribute('role')).toBe('status')
   })
+})
+
+it('confirms an applied update until the confirmation ends', async () => {
+  justUpdated.value = true
+  wrapper = mount(UpdateNotice)
+  await nextTick()
+  expect(wrapper.text()).toContain('App updated successfully. Build abc12345')
+  justUpdated.value = false
+  await nextTick()
+  expect(wrapper.text()).toBe('')
+})
+
+it('shows the loaded build and starts a check without applying the update', async () => {
+  const checkNow = vi.fn()
+  const checking = ref(false)
+  update.current = { ...update.current, checking, checkNow }
+  wrapper = mount(BuildStatus)
+  expect(wrapper.text()).toContain('Build abc12345')
+  await wrapper.get('button').trigger('click')
+  expect(checkNow).toHaveBeenCalledTimes(1)
+  expect(applyUpdate).not.toHaveBeenCalled()
+  checking.value = true
+  await nextTick()
+  expect(wrapper.get('button').attributes('disabled')).toBeDefined()
 })

@@ -63,6 +63,11 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       appBaseUrl: process.env.NUXT_PUBLIC_APP_BASE_URL || '/',
+      // Reaches the app in the page's HTML. In a public file it would make every commit a new
+      // service worker version, and ask pilots to update when nothing in the app has changed.
+      appBuild:
+        (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GITHUB_SHA)?.slice(0, 8) ||
+        (process.env.NODE_ENV === 'development' ? 'dev' : new Date().toISOString()),
     },
   },
   nitro: {

@@ -2,7 +2,8 @@
 import { onMounted, ref } from 'vue'
 import { useAppUpdate } from '@/composables/useAppUpdate'
 
-const { updateReady, isUpdating, applyUpdate } = useAppUpdate()
+const { appBuild } = useRuntimeConfig().public
+const { updateReady, isUpdating, justUpdated, applyUpdate } = useAppUpdate()
 
 // An update can be found before hydration ends, but the server HTML never has the note.
 const hasMounted = ref(false)
@@ -21,6 +22,9 @@ onMounted(() => {
       Update
     </button>
   </div>
+  <div v-else-if="hasMounted && justUpdated" role="status" class="update-notice update-success">
+    App updated successfully. Build {{ appBuild }}
+  </div>
 </template>
 
 <style scoped>
@@ -37,6 +41,13 @@ onMounted(() => {
   top: 0;
   /* Above the sticky table headers, which use 1. */
   z-index: 2;
+}
+
+.update-success {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border);
+  justify-content: center;
 }
 
 .update-copy {

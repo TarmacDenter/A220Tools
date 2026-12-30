@@ -2,10 +2,86 @@ import { readonly, ref } from 'vue'
 
 const CHECK_INTERVAL_MS = 60_000
 const TAKEOVER_TIMEOUT_MS = 10_000
+const CONFIRMATION_MS = 8_000
+const VERSION_STORAGE_KEY = 'a220-last-version'
 
 // Module-level, so the note keeps its state when the layout remounts between pages.
 const updateReady = ref(false)
 const isUpdating = ref(false)
+const checking = ref(false)
+const checkMessage = ref('')
+/** An update was applied since the last page load. True for a few seconds only. */
+const justUpdated = ref(false)
+
+function askVersion(worker: ServiceWorker): Promise<string> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = (event) => {
+      port1.close()
+      resolve(event.data)
+    }
+    // Workers from before this question existed never answer. Nothing is then recorded.
+    worker.postMessage({ type: 'GET_VERSION' }, [port2])
+  })
+}
+
+/**
+ * Compares the version in control with the one at the last page load. The page's own build can't
+ * tell: only `/` comes from the saved copy, so other pages can be newer than the applied version.
+ */
+async function confirmUpdate(controller: ServiceWorker): Promise<void> {
+  const version = await askVersion(controller)
+  try {
+    const previous = localStorage.getItem(VERSION_STORAGE_KEY)
+    localStorage.setItem(VERSION_STORAGE_KEY, version)
+    if (previous === null || previous === version) return
+  } catch {
+    return
+  }
+  justUpdated.value = true
+  setTimeout(() => {
+    justUpdated.value = false
+  }, CONFIRMATION_MS)
+}
+
+/** Records a first install, so that the first update after it is confirmed. */
+async function recordFirstVersion(controller: ServiceWorker): Promise<void> {
+  const version = await askVersion(controller)
+  try {
+    // A page that a hard refresh left uncontrolled also gets here. The next page load confirms.
+    if (localStorage.getItem(VERSION_STORAGE_KEY) === null) {
+      localStorage.setItem(VERSION_STORAGE_KEY, version)
+    }
+  } catch {
+    // Blocked storage only costs the confirmation.
+  }
+}
+
+async function checkNow() {
+  if (checking.value || updateReady.value) return
+  const registration = currentRegistration
+  if (!navigator.onLine) {
+    checkMessage.value = 'Offline. Reconnect to check for updates.'
+    return
+  }
+  if (!registration) {
+    checkMessage.value = 'Update checks are unavailable. Try again later.'
+    return
+  }
+  checking.value = true
+  checkMessage.value = ''
+  try {
+    await registration.update()
+    if (registration.waiting && registration.active) offer(registration.waiting)
+    if (!updateReady.value) {
+      checkMessage.value = registration.installing ? 'Installing update…' : 'No update found.'
+    }
+  } catch {
+    checkMessage.value = 'Update check failed. Try again.'
+  } finally {
+    checking.value = false
+  }
+}
 
 let currentRegistration: ServiceWorkerRegistration | null = null
 /** The installed worker that the note is offering. */
@@ -17,6 +93,7 @@ let reloadOnTakeover = false
 let takeoverTimer: ReturnType<typeof setTimeout> | undefined
 
 function offer(worker: ServiceWorker | null) {
+  checkMessage.value = ''
   offeredWorker = worker
   updateReady.value = worker !== null || pageIsOutdated
 }
@@ -36,14 +113,18 @@ export function watchTakeover(): void {
 
   const { serviceWorker } = navigator
   let wasControlled = serviceWorker.controller !== null
+  if (serviceWorker.controller) void confirmUpdate(serviceWorker.controller)
 
   serviceWorker.addEventListener('controllerchange', () => {
     if (reloadOnTakeover) {
       reloadOnTakeover = false
       window.location.reload()
     } else if (wasControlled) {
+      checkMessage.value = ''
       pageIsOutdated = true
       updateReady.value = true
+    } else if (serviceWorker.controller) {
+      void recordFirstVersion(serviceWorker.controller)
     }
     wasControlled = true
   })
@@ -56,26 +137,34 @@ export function watchTakeover(): void {
 export function watchRegistration(registration: ServiceWorkerRegistration): void {
   if (typeof window === 'undefined') return
 
-  const { serviceWorker } = navigator
   currentRegistration = registration
 
   function follow(worker: ServiceWorker | null) {
     worker?.addEventListener('statechange', () => {
-      // Without a controller this is the first install, not an update.
-      if (worker.state === 'installed' && serviceWorker.controller) {
+      // Without an active worker this is the first install, not an update. The controller can't
+      // tell: a hard refresh leaves the page without one.
+      if (worker.state === 'installed' && registration.active) {
         forgetTap()
         offer(worker)
       } else if (worker.state === 'redundant' && worker === offeredWorker) {
         forgetTap()
         offer(null)
+      } else if (worker.state === 'redundant' && !updateReady.value) {
+        checkMessage.value = 'Installation failed. Check again.'
+      } else if (worker.state === 'activated') {
+        checkMessage.value = ''
       }
     })
   }
 
   follow(registration.waiting)
   follow(registration.installing)
-  if (registration.waiting && serviceWorker.controller) offer(registration.waiting)
-  registration.addEventListener('updatefound', () => follow(registration.installing))
+  if (registration.waiting && registration.active) offer(registration.waiting)
+  registration.addEventListener('updatefound', () => {
+    // Chromium fires this after `update()` settles, so it must not clear the message from a check.
+    checkMessage.value = registration.active ? 'Installing update…' : ''
+    follow(registration.installing)
+  })
 
   let lastCheckAt = -Infinity
   function checkForUpdate() {
@@ -113,5 +202,13 @@ function applyUpdate(): void {
 }
 
 export function useAppUpdate() {
-  return { updateReady: readonly(updateReady), isUpdating: readonly(isUpdating), applyUpdate }
+  return {
+    updateReady: readonly(updateReady),
+    isUpdating: readonly(isUpdating),
+    justUpdated: readonly(justUpdated),
+    applyUpdate,
+    checkNow,
+    checking: readonly(checking),
+    checkMessage: readonly(checkMessage),
+  }
 }
